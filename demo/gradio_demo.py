@@ -34,12 +34,14 @@ logger = logging.get_logger(__name__)
 
 
 class VibeVoiceDemo:
-    def __init__(self, model_path: str, device: str = "cuda", inference_steps: int = 5, adapter_path: Optional[str] = None):
+    def __init__(self, model_path: str, device: str = "cuda", inference_steps: int = 5, adapter_path: Optional[str] = None, load_in_8bit: bool = False, max_memory: Optional[str] = None):
         """Initialize the VibeVoice demo with model loading."""
         self.model_path = model_path
         self.device = device
         self.inference_steps = inference_steps
         self.adapter_path = adapter_path
+        self.load_in_8bit = load_in_8bit
+        self.max_memory = max_memory
         self.loaded_adapter_root: Optional[str] = None
         self.is_generating = False  # Track generation state
         self.stop_generation = False  # Flag to stop generation
@@ -70,12 +72,16 @@ class VibeVoiceDemo:
             load_dtype = torch.float16
             attn_impl_primary = "sdpa"
         elif self.device == "cuda":
-            load_dtype = torch.bfloat16
-            attn_impl_primary = "flash_attention_2"
+            if self.load_in_8bit:
+                load_dtype = torch.float16
+                attn_impl_primary = "sdpa"
+            else:
+                load_dtype = torch.bfloat16
+                attn_impl_primary = "flash_attention_2"
         else:
             load_dtype = torch.float32
             attn_impl_primary = "sdpa"
-        print(f"Using device: {self.device}, torch_dtype: {load_dtype}, attn_implementation: {attn_impl_primary}")
+        print(f"Using device: {self.device}, torch_dtype: {load_dtype}, attn_implementation: {attn_impl_primary}, load_in_8bit: {self.load_in_8bit}")
         # Load model
         try:
             if self.device == "mps":
@@ -87,12 +93,33 @@ class VibeVoiceDemo:
                 )
                 self.model.to("mps")
             elif self.device == "cuda":
-                self.model = VibeVoiceForConditionalGenerationInference.from_pretrained(
-                    self.model_path,
-                    torch_dtype=load_dtype,
-                    device_map="cuda",
-                    attn_implementation=attn_impl_primary,
-                )
+                if self.load_in_8bit:
+                    from transformers import BitsAndBytesConfig
+                    quantization_config = BitsAndBytesConfig(
+                        load_in_8bit=True,
+                        llm_int8_enable_fp32_cpu_offload=True,
+                    )
+                    max_mem = {}
+                    if self.max_memory:
+                        max_mem[0] = self.max_memory
+                    else:
+                        max_mem[0] = "3.5GB"
+                    max_mem["cpu"] = "20GB"
+                    self.model = VibeVoiceForConditionalGenerationInference.from_pretrained(
+                        self.model_path,
+                        quantization_config=quantization_config,
+                        device_map="auto",
+                        torch_dtype=load_dtype,
+                        max_memory=max_mem,
+                        attn_implementation=attn_impl_primary,
+                    )
+                else:
+                    self.model = VibeVoiceForConditionalGenerationInference.from_pretrained(
+                        self.model_path,
+                        torch_dtype=load_dtype,
+                        device_map="cuda",
+                        attn_implementation=attn_impl_primary,
+                    )
             else:
                 self.model = VibeVoiceForConditionalGenerationInference.from_pretrained(
                     self.model_path,
@@ -101,7 +128,7 @@ class VibeVoiceDemo:
                     attn_implementation=attn_impl_primary,
                 )
         except Exception as e:
-            if attn_impl_primary == 'flash_attention_2':
+            if attn_impl_primary == 'flash_attention_2' and not self.load_in_8bit:
                 print(f"[ERROR] : {type(e).__name__}: {e}")
                 print(traceback.format_exc())
                 fallback_attn = "sdpa"
@@ -1112,6 +1139,17 @@ def parse_args():
         default=None,
         help="Path to a fine-tuned checkpoint directory containing LoRA adapters (optional)",
     )
+    parser.add_argument(
+        "--load_in_8bit",
+        action="store_true",
+        help="Use 8-bit quantization to fit larger models in limited VRAM (e.g. 4GB GPU)",
+    )
+    parser.add_argument(
+        "--max_memory",
+        type=str,
+        default=None,
+        help="Max GPU memory for model loading (e.g. '3.5GB'). Used with --load_in_8bit",
+    )
     
     return parser.parse_args()
 
@@ -1130,6 +1168,8 @@ def main():
         device=args.device,
         inference_steps=args.inference_steps,
         adapter_path=args.checkpoint_path,
+        load_in_8bit=args.load_in_8bit,
+        max_memory=args.max_memory,
     )
     
     # Create interface

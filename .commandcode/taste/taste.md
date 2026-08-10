@@ -1,0 +1,11 @@
+- Prefers to communicate in Spanish. Confidence: 0.8
+- Prefers local/offline execution over cloud or remote services. Confidence: 0.8
+- Wants explicit, actionable commands to run tasks rather than just explanations. Confidence: 0.8
+- Prefers shell scripts (sh) as deliverables for running tasks on demand. Confidence: 0.9
+- Uses `HF_HUB_OFFLINE=1` environment variable to force offline mode for all model operations. Confidence: 0.85
+- Uses project-specific `.venv/bin/python` for running Python commands. Confidence: 0.85
+- Uses `allow_patterns` in `snapshot_download` to download only specific files (e.g., tokenizers) rather than full models when possible. Confidence: 0.7
+- Uses `tail` to limit command output when testing or verifying. Confidence: 0.75
+- Uses `timeout` command when testing potentially slow operations. Confidence: 0.7
+- Wants written setup documentation (README/setup guide files) that consolidate all commands in one place, rather than just inline instructions. Confidence: 0.85
+- Prefers non-real-time (batch) processing over real-time streaming conversion. Confidence: 0.9

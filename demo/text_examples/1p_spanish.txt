@@ -1,0 +1,1 @@
+Speaker 1: Hola, este es un texto de prueba en español para VibeVoice. El modelo genera voz a partir de texto de forma local y sin conexión. Puedes modificar este archivo con cualquier contenido que necesites.
